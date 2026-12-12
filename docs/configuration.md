@@ -154,6 +154,8 @@ Target IDs use lowercase letters, numbers and hyphens. `list_targets` returns ID
 
 `max_heavy_concurrency` is optional and unset by default. When configured, only executions explicitly submitted with `execution_class: heavy` consume one of that target's heavy slots. `execution_class: normal` is unaffected. Targets that omit the setting remain unrestricted by this per-target heavy guard; the executor's global `max_concurrency` still applies to asynchronous work.
 
+`heavy_command_wrapper` is an optional absolute Linux executable path managed by the deployment owner. When configured, both synchronous and asynchronous `heavy` executions invoke that host-local program with a single `--run=COMMAND` argument, preserving stdin and remote exit status. Normal commands remain unchanged. The wrapper must fail closed when admission is denied; deployments may use it for cross-peer host locking and resource headroom. It is not a security sandbox or an inferred classifier.
+
 ## Skill sources
 
 ```yaml

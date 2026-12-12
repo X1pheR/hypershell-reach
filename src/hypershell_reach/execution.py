@@ -4,6 +4,7 @@ import asyncio
 import fcntl
 import os
 import signal
+import shlex
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,12 +78,15 @@ async def _read_bounded(reader: asyncio.StreamReader, limit: int) -> StreamResul
     )
 
 
-def build_ssh_argv(target: Target, connect_timeout_seconds: int, remote_command: str) -> list[str]:
+def build_ssh_argv(target: Target, connect_timeout_seconds: int, remote_command: str, *,
+                   execution_class: RunExecutionClass = "normal") -> list[str]:
     ssh = target.ssh
     if not ssh.host:
         raise ValueError("target SSH host is missing")
     if "\x00" in remote_command:
         raise ValueError("remote command must not contain NUL bytes")
+    if execution_class == "heavy" and target.heavy_command_wrapper is not None:
+        remote_command = "exec " + shlex.quote(target.heavy_command_wrapper) + " --run=" + shlex.quote(remote_command)
     return [
         "/usr/bin/ssh",
         "-F",
@@ -180,6 +184,7 @@ async def run_ssh(
     connect_timeout_seconds: int,
     max_output_bytes: int,
     stdin_text: str | None = None,
+    execution_class: RunExecutionClass = "normal",
 ) -> dict[str, object]:
     ssh = target.ssh
     for path_name, path_value in (
@@ -190,7 +195,7 @@ async def run_ssh(
         if not path.is_file():
             raise RuntimeError(f"configured {path_name} file is unavailable for target {target_id}")
 
-    argv = build_ssh_argv(target, connect_timeout_seconds, remote_command)
+    argv = build_ssh_argv(target, connect_timeout_seconds, remote_command, execution_class=execution_class)
     started = time.monotonic()
     process = await asyncio.create_subprocess_exec(
         *argv,

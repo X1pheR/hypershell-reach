@@ -46,7 +46,7 @@ A persisted result summary is one printable line with a hard maximum of 512 char
 
 Agent execution calls accept `execution_class: normal|heavy`, defaulting to `normal`. The class is explicit caller intent; Reach never guesses workload weight from command text, script content, model name or target capability. Runs persist the class for observability.
 
-A `heavy` class has no effect unless the selected target configures `max_heavy_concurrency`. When a limit is configured, synchronous and asynchronous owners coordinate through fixed advisory lease files in the Run root. If all heavy slots are occupied, a new heavy execution is rejected before remote SSH starts. Normal executions do not consume a heavy slot, and targets without a configured limit retain their existing concurrency behavior.
+A `heavy` class activates the independently optional `max_heavy_concurrency` lease and/or `heavy_command_wrapper` host admission. When a limit is configured, synchronous and asynchronous owners coordinate through fixed advisory lease files in the Run root. If all heavy slots are occupied, a new heavy execution is rejected before remote SSH starts. Normal executions do not consume a heavy slot, and targets without a configured limit retain their existing concurrency behavior.
 
 ### Result reference contract
 

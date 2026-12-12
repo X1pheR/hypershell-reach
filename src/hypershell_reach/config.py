@@ -281,7 +281,16 @@ class Target(BaseModel):
     max_synchronous_timeout_seconds: int | None = Field(default=None, ge=1, le=900)
     max_output_bytes: int | None = Field(default=None, ge=1_024, le=1_048_576)
     max_heavy_concurrency: int | None = Field(default=None, ge=1, le=16)
+    heavy_command_wrapper: str | None = None
     ssh: SSHConfig
+
+    @field_validator("heavy_command_wrapper")
+    @classmethod
+    def validate_heavy_wrapper(cls, value: str | None) -> str | None:
+        if value is not None and (not re.fullmatch(r"/[A-Za-z0-9._/-]+", value)
+                                  or ".." in Path(value).parts):
+            raise ValueError("heavy command wrapper must be an absolute executable path")
+        return value
 
     @field_validator("capabilities")
     @classmethod
@@ -294,6 +303,8 @@ class Target(BaseModel):
 
     @model_validator(mode="after")
     def require_host_when_enabled(self) -> "Target":
+        if self.heavy_command_wrapper is not None and "linux" not in self.capabilities:
+            raise ValueError("heavy command wrapper requires a Linux target")
         if self.enabled and not self.ssh.host:
             raise ValueError("enabled targets require an SSH host")
         return self
