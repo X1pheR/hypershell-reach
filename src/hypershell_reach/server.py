@@ -594,6 +594,7 @@ async def _tracked_ssh_run(
                 connect_timeout_seconds=connect_timeout_seconds,
                 max_output_bytes=max_output_bytes,
                 stdin_text=stdin_text,
+                execution_class=execution_class,
             )
         except asyncio.CancelledError:
             store.interrupt(record.id)
@@ -1495,6 +1496,7 @@ async def call_tool(
                         "max_synchronous_timeout_seconds": _config.resolved_max_synchronous_timeout(target),
                         "max_output_bytes": _config.resolved_max_output(target),
                         "max_heavy_concurrency": target.max_heavy_concurrency,
+                        "heavy_admission_enabled": target.heavy_command_wrapper is not None,
                     }
                     for target_id, target in sorted(_config.targets.items())
                 ]

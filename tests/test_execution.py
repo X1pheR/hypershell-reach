@@ -199,3 +199,25 @@ async def test_cancellation_kills_ssh_process_group(tmp_path, monkeypatch) -> No
 
     assert kill_calls == [(4242, __import__("signal").SIGKILL)]
     assert process.returncode == -9
+
+
+def test_opt_in_heavy_wrapper_preserves_command_as_one_shell_argument():
+    import shlex
+    target = _target()
+    target.heavy_command_wrapper = "/usr/local/sbin/resource-guard"
+    command = "printf '%s' \"$HOME\"; cat\n"
+    assert build_ssh_argv(target, 10, command)[-1] == command
+    assert shlex.split(build_ssh_argv(target, 10, command, execution_class="heavy")[-1]) == [
+        "exec", "/usr/local/sbin/resource-guard", "--run=" + command,
+    ]
+    assert build_ssh_argv(_target(), 10, command, execution_class="heavy")[-1] == command
+
+
+def test_heavy_wrapper_configuration_rejects_unsafe_paths_and_nonlinux():
+    from pydantic import ValidationError
+    raw = _target().model_dump()
+    for value in ("relative", "/bin/foo;bar", "/bin/../foo"):
+        with pytest.raises(ValidationError):
+            Target.model_validate({**raw, "heavy_command_wrapper": value})
+    with pytest.raises(ValidationError):
+        Target.model_validate({**raw, "capabilities": ["windows"], "heavy_command_wrapper": "/bin/foo"})

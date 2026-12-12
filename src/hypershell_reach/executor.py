@@ -392,6 +392,7 @@ class ExecutorService:
                     max_output_bytes=self.config.resolved_max_output(target),
                     remote_command=submission.remote_command,
                     stdin_text=submission.stdin_text,
+                    execution_class=submission.execution_class,
                 )
             except asyncio.CancelledError:
                 reason = self._cancel_reasons.pop(run_id, "ExecutorShutdown")
