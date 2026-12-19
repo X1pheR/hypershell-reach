@@ -121,6 +121,7 @@ class SkillCatalogInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     refresh: bool = False
+    query: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class SkillGetInput(BaseModel):
@@ -792,7 +793,8 @@ async def list_tools() -> list[types.Tool]:
             description=(
                 "Return compact metadata for configured Agent Skills. Freshness-checked cached "
                 "state avoids repeated registry rebuilds; set refresh=true for an explicit "
-                "immediate rebuild."
+                "immediate rebuild. Optionally filter by case-insensitive query terms across "
+                "skill metadata; omit query for the complete catalog."
             ),
             inputSchema=SkillCatalogInput.model_json_schema(),
             annotations=types.ToolAnnotations(
@@ -1336,17 +1338,36 @@ async def call_tool(
         if name == "skills_catalog":
             args = SkillCatalogInput(**arguments)
             registry = await _skill_registry(refresh=args.refresh)
-            skills = registry.list()
+            summaries = [skill.catalog_summary() for skill in registry.list()]
+            total_count = len(summaries)
+            if args.query is not None:
+                terms = args.query.casefold().split()
+                if not terms:
+                    raise ValueError("skill catalog query must contain a search term")
+                matches = []
+                for summary in summaries:
+                    searchable = " ".join(
+                        str(value) for value in summary.values() if value is not None
+                    ).casefold()
+                    if all(term in searchable for term in terms):
+                        matches.append(summary)
+                summaries = matches
             result = {
-                "skills": [skill.catalog_summary() for skill in skills],
-                "categories": sorted({skill.category for skill in skills if skill.category}),
-                "count": len(skills),
+                "skills": summaries,
+                "categories": sorted({item["category"] for item in summaries if item["category"]}),
+                "count": len(summaries),
                 "catalog_revision": registry.catalog_revision(),
                 "hint": (
                     "Use skill_get(skill_id) for full skill content. Reuse this catalog within "
                     "the conversation; use refresh=true only after a known skill-state change."
                 ),
             }
+            if args.query is not None:
+                result["total_count"] = total_count
+                result["hint"] = (
+                    "Filtered skill metadata; omit query for the complete catalog. "
+                    "Use skill_get(skill_id) for full skill content."
+                )
         elif name == "skill_get":
             args = SkillGetInput(**arguments)
             registry = await _skill_registry(refresh=args.refresh)
@@ -1805,7 +1826,7 @@ async def call_tool(
     return [
         types.TextContent(
             type="text",
-            text=json.dumps(result, indent=2, ensure_ascii=False),
+            text=json.dumps(result, ensure_ascii=False, separators=(",", ":")),
         )
     ]
 

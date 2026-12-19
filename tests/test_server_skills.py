@@ -94,8 +94,27 @@ async def test_catalog_uses_local_hermes_state_snapshot_without_ssh(tmp_path, mo
     catalog_content = await server.call_tool("skills_catalog", {"refresh": True})
     catalog = json.loads(catalog_content[0].text)
 
+    # MCP text carries JSON data, not presentation whitespace.
+    assert catalog_content[0].text == json.dumps(
+        catalog, ensure_ascii=False, separators=(",", ":")
+    )
     assert catalog["count"] == 1
     assert catalog["skills"][0]["id"] == "hermes:example"
+
+    matched = json.loads((await server.call_tool("skills_catalog", {"query": "EXAMPLE skill"}))[0].text)
+    assert matched["skills"] == catalog["skills"]
+    assert matched["count"] == 1
+    assert matched["total_count"] == 1
+    assert matched["catalog_revision"] == catalog["catalog_revision"]
+
+    unmatched = json.loads((await server.call_tool("skills_catalog", {"query": "nonexistent"}))[0].text)
+    assert unmatched["skills"] == []
+    assert unmatched["count"] == 0
+    assert unmatched["total_count"] == 1
+    assert unmatched["catalog_revision"] == catalog["catalog_revision"]
+
+    blank = await server.call_tool("skills_catalog", {"query": " "})
+    assert blank[0].text.startswith("ERROR:")
 
 
 @pytest.mark.asyncio
@@ -509,7 +528,7 @@ async def test_progressive_disclosure_does_not_auto_load_support_content(tmp_pat
 
 
 def test_skill_inputs_store_no_client_scope_or_loaded_skill_state() -> None:
-    assert set(server.SkillCatalogInput.model_fields) == {"refresh"}
+    assert set(server.SkillCatalogInput.model_fields) == {"refresh", "query"}
     assert set(server.SkillGetInput.model_fields) == {"skill_id", "max_bytes", "refresh"}
     assert set(server.SkillReadFileInput.model_fields) == {
         "skill_id",

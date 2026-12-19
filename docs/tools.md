@@ -2,6 +2,10 @@
 
 Hypershell Reach exposes raw bounded execution and registry-backed managed tools. Managed tools are the preferred surface for repeatable homelab operations. Sources can be package-bundled or deployment-owned filesystem directories.
 
+Successful MCP tool results carry compact JSON in text content. JSON fields and values are unchanged; consumers must parse JSON rather than depend on presentation whitespace. Error text and output bounds are unchanged.
+
+`skills_catalog` accepts an optional `query` (1–256 characters). All whitespace-separated terms must match case-insensitively across active skill metadata. Omit it for the complete catalog; filtered results include the matching `count`, unfiltered `total_count`, and the same catalog revision. A blank query is invalid. No skill is removed from the registry.
+
 ## Managed tool flow
 
 ```mermaid
