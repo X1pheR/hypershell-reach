@@ -31,6 +31,10 @@ Hypershell Reach uses Semantic Versioning. While the project is on `0.x`, minor 
 
 Repository CI validates source commits. The tag-triggered `Release` workflow validates and publishes accepted GitHub releases. Production deployment remains a separate operator action. The workflow publishes versioned container images to GHCR and records their digest in the immutable GitHub release. It does not publish to a Python package registry. Operators verify the selected image against `IMAGE.txt` and its version/revision labels before deployment; a release does not automatically replace a running peer. Reach peer replacement must be executed from an independent recovery path, never by the peer being replaced.
 
+## Version 0.14.0 explicit Task hold
+
+Adds the nonterminal `on-hold` Task state. Upgrade both peers and refresh MCP consumers before writing held records. Older releases cannot read held records; do not in-place downgrade while any exist. Preserve existing Task identity, evidence and pending mutation markers; deliberate resume restores execution eligibility. See [Runs and Tasks](runs-and-tasks.md).
+
 ## Version 0.13.3 MCP context efficiency
 
 Successful MCP results now use compact, lossless JSON. The skill catalog accepts an optional stateless query over existing metadata; unfiltered requests preserve the full catalog and existing fields. Filtered results expose match and total counts with the unchanged revision. Consumers must refresh their tool schema to use the new optional argument.
