@@ -135,7 +135,7 @@ def import_batch(config: ReachConfig, body: bytes, *, authenticated_origin: str)
                     source.title, source.objective, source.project_ref))
                 collision = conn.execute(
                     "SELECT 1 FROM tasks WHERE identity=? AND archived=0 "
-                    "AND status IN ('active','partial','blocked') LIMIT 1",
+                    "AND status IN ('active','partial','blocked','on-hold') LIMIT 1",
                     (identity,)
                 ).fetchone()
                 if collision:
@@ -149,11 +149,11 @@ def import_batch(config: ReachConfig, body: bytes, *, authenticated_origin: str)
                         source.title, source.objective, source.project_ref))
                     if conn.execute(
                         "SELECT 1 FROM tasks WHERE identity=? AND archived=0 "
-                        "AND status IN ('active','partial','blocked') LIMIT 1",
+                        "AND status IN ('active','partial','blocked','on-hold') LIMIT 1",
                         (identity,)
                     ).fetchone():
                         raise ValueError("equivalent Home Task requires reconciliation")
-                    if source.status not in {"active", "partial", "blocked"}:
+                    if source.status not in {"active", "partial", "blocked", "on-hold"}:
                         raise ValueError("no ownership mapping for terminal fenced task")
                     if any(x.startswith(PENDING_MUTATION_BLOCKER_PREFIX)
                            for x in source.continuity.blockers):
@@ -204,7 +204,7 @@ def _initialize_passive_baseline(conn) -> int:
         return 0
     now = datetime.now(UTC).isoformat()
     rows = conn.execute(
-        "SELECT id FROM tasks WHERE archived=0 AND status IN ('active','partial','blocked')"
+        "SELECT id FROM tasks WHERE archived=0 AND status IN ('active','partial','blocked','on-hold')"
     ).fetchall()
     for row in rows:
         _store_metadata(conn, _key("handoff-blocked", "task", row["id"]), {
@@ -283,7 +283,7 @@ def fence_eligible(config: ReachConfig) -> list[str]:
             # Never fence Tasks before the initial source inventory exists.
             return []
         tasks = conn.execute(
-            "SELECT id,payload FROM tasks WHERE archived=0 AND status IN ('active','partial','blocked')"
+            "SELECT id,payload FROM tasks WHERE archived=0 AND status IN ('active','partial','blocked','on-hold')"
             " ORDER BY id"
         ).fetchall()
         for row in tasks:
@@ -388,7 +388,7 @@ def acknowledge(config: ReachConfig, batch: PeerBatch, receipt: dict[str, Any]) 
                 record = TaskRecord.model_validate_json(row["payload"])
                 if record.status == "transferred":
                     continue
-                if record.status not in {"active", "partial", "blocked"} or row["archived"]:
+                if record.status not in {"active", "partial", "blocked", "on-hold"} or row["archived"]:
                     raise ValueError("source Task changed after fencing")
                 if record.model_dump() != item.payload:
                     raise ValueError("source Task changed during handoff")

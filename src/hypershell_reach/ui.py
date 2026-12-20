@@ -584,13 +584,14 @@ def create_app(config: ReachConfig) -> Starlette:
 
         try:
             active_tasks = sum(model.task_count(status=status) for status in ("active", "partial", "blocked"))
+            held_tasks = model.task_count(status="on-hold")
             completed_tasks = model.task_count(status="completed")
             tasks_card = _overview_card(
                 "Tasks",
                 "/tasks",
                 _count_label(active_tasks, "active task"),
                 "Continuity records for work that may span sessions.",
-                detail=_count_label(completed_tasks, "completed task"),
+                detail=f'{_count_label(held_tasks, "on-hold task")} · {_count_label(completed_tasks, "completed task")}',
             )
         except (OSError, RuntimeError, ValueError):
             tasks_card = _overview_card(

@@ -16,13 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from .database import ReachDatabase, database_for, timestamp
 
-TaskStatus = Literal["active", "partial", "blocked", "completed", "cancelled", "transferred"]
+TaskStatus = Literal["active", "partial", "blocked", "on-hold", "completed", "cancelled", "transferred"]
 EvidenceClass = Literal["observed", "configured", "documented", "planned", "unknown"]
 AssumptionImpact = Literal["low", "medium", "high"]
 BoundedTaskText = Annotated[str, Field(min_length=1, max_length=1_000)]
 
 _TASK_ID = re.compile(r"^task-[0-9]{8}T[0-9]{12}Z-[0-9a-f]{12}$")
-_OPEN_STATUSES = {"active", "partial", "blocked"}
+_OPEN_STATUSES = {"active", "partial", "blocked", "on-hold"}
 _TERMINAL_STATUSES = {"completed", "cancelled", "transferred"}
 PENDING_MUTATION_BLOCKER_PREFIX = "[reach:pending-mutation]"
 _TASK_LEASE_ID = re.compile(r"^tlease-[0-9a-f]{32}$")
@@ -275,7 +275,7 @@ class TaskStore:
         if self.database is not None:
             with self.database.connection() as conn:
                 row = conn.execute(
-                    "SELECT id,payload FROM tasks WHERE identity=? AND archived=0 AND status IN ('active','partial','blocked') ORDER BY id LIMIT 1",
+                    "SELECT id,payload FROM tasks WHERE identity=? AND archived=0 AND status IN ('active','partial','blocked','on-hold') ORDER BY id LIMIT 1",
                     (json.dumps(identity),),
                 ).fetchone()
             if row is None:
@@ -734,6 +734,12 @@ class TaskStore:
             raise ValueError(f"task is terminal: {task_id}")
         return record
 
+    def require_runnable(self, task_id: str) -> TaskRecord:
+        record = self.require_open(task_id)
+        if record.status == "on-hold":
+            raise ValueError(f"task is on hold: {task_id}")
+        return record
+
     def list(
         self,
         *,
@@ -885,6 +891,8 @@ class TaskStore:
             self._require_execution_lease(directory, task_lease_id)
             if record.status not in _OPEN_STATUSES:
                 raise ValueError(f"task is terminal: {task_id}")
+            if record.status == "on-hold":
+                raise ValueError(f"task is on hold: {task_id}")
             blockers = [
                 blocker
                 for blocker in record.continuity.blockers

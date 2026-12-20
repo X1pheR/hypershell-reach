@@ -231,3 +231,26 @@ def test_sqlite_equivalent_create_malformed_identity_fails_closed(tmp_path):
         conn.execute("UPDATE tasks SET payload=? WHERE id=?",(json.dumps(payload),r.id))
     with pytest.raises(RuntimeError,match="identity"):
         s.create(title="T",objective="O")
+
+
+def test_task_hold_preserves_identity_and_requires_resume(tmp_path):
+    s = store_at(tmp_path, archived_days=1)
+    original = s.create(title="Deferred", objective="Later", next_action="Resume work")
+    held = s.update(original.id, expected_revision=original.revision, status="on-hold")
+    assert held.status == "on-hold"
+    assert held.next_action == original.next_action
+    assert s.create(title="Deferred", objective="Later").id == original.id
+    assert s.list(status="on-hold")[0].id == original.id
+    assert s.cleanup() == []
+    with pytest.raises(ValueError, match="on hold"):
+        s.require_runnable(original.id)
+    with pytest.raises(ValueError, match="on hold"):
+        s.mark_mutation_pending(original.id, purpose="Do not dispatch")
+    from hypershell_reach.runs import RunStore
+    runs = RunStore(tmp_path / "runs", database=s.database)
+    with pytest.raises(ValueError, match="on hold"):
+        runs.create(operation="run_command", target="docker", timeout_seconds=30,
+                    may_mutate=False, task_id=original.id, purpose="Do not dispatch")
+    resumed = s.update(original.id, expected_revision=held.revision, status="partial")
+    assert resumed.next_action == original.next_action
+    assert s.mark_mutation_pending(original.id, purpose="Now allowed").continuity.blockers
