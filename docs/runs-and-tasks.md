@@ -125,7 +125,7 @@ The `continuity` snapshot remains bounded. On `update_task` and `close_task`, co
 
 ### Mutation concurrency and durability
 
-Task creation uses one store-wide interprocess creation lock so equivalent concurrent creators cannot commit duplicate open continuity records. Open-Task equivalence is the case-sensitive `(title, objective, project_ref)` tuple after trimming leading and trailing whitespace from each present value. If an equivalent `active`, `partial` or `blocked` Task already exists, `create_task` returns that record instead of creating a second Task. The repeated create does not merge or overwrite `next_action`, `continuity` or `retained`; callers that intend to change existing continuity state must use `update_task`. Archived or otherwise terminal Tasks do not participate in this create-time equivalence check, so a later genuinely new continuity unit remains creatable.
+Task creation uses one store-wide interprocess creation lock so equivalent concurrent creators cannot commit duplicate open continuity records. Open-Task equivalence is the case-sensitive `(title, objective, project_ref)` tuple after trimming leading and trailing whitespace from each present value. If an equivalent `active`, `partial`, `blocked` or `on-hold` Task already exists, `create_task` returns that record instead of creating a second Task. The repeated create does not merge or overwrite `next_action`, `continuity` or `retained`; callers that intend to change existing continuity state must use `update_task`. Archived or otherwise terminal Tasks do not participate in this create-time equivalence check, so a later genuinely new continuity unit remains creatable.
 
 Task mutations use a narrowly scoped per-Task interprocess lock. In addition, an optional bounded execution lease serializes agent ownership across conversation/turn boundaries. `acquire_task_lease` gives one executor an opaque lease ID and owner/scope/expiry state; competing acquisition fails closed without changing the Task. `refresh_task_lease` extends the matching owner and `release_task_lease` performs explicit handoff. Lease metadata is operational state in `execution-lease.yaml`, not Task continuity, so lease lifecycle changes do not advance the Task revision. Once a lease is active, mutating Task-linked execution, Task update/close, and cancellation of a locally known Task-owned async Run require the matching `task_lease_id`. Read-only execution is intentionally unaffected. Expiry releases ownership only: it never clears a pending-mutation blocker, never asserts rollback/completion, and never authorizes replay.
 
@@ -135,7 +135,7 @@ Every Task YAML mutation writes a complete validated record to a temporary file 
 
 ### States and closure
 
-Task states are `active`, `partial`, `blocked`, `completed`, `cancelled`, and (schema v3) `transferred`. `transferred` is a native passive-peer terminal archive status set only after verified primary takeover, not a user-requested completion/cancellation. Older Reach releases cannot read this forward-only Task state; standard recovery uses the matching pre-upgrade application and SQLite backup, never an in-place downgrade of post-transfer state. Only `active`, `partial` and `blocked` may remain in the active Task root after normal operation or startup recovery. Only open Tasks accept new linked Runs.
+Task states are `active`, `partial`, `blocked`, `on-hold`, `completed`, `cancelled`, and (schema v3) `transferred`. `transferred` is a native passive-peer terminal archive status set only after verified primary takeover, not a user-requested completion/cancellation. Older Reach releases cannot read this forward-only Task state; standard recovery uses the matching pre-upgrade application and SQLite backup, never an in-place downgrade of post-transfer state. Only `active`, `partial`, `blocked` and `on-hold` may remain in the active Task root after normal operation or startup recovery. Only non-held open Tasks accept new linked Runs. Set `status=on-hold` with the normal revision and lease guards to intentionally defer execution; resume explicitly by setting an executable open status. Existing evidence and next action are preserved. Held Tasks remain visible and deduplicated and are excluded from active-work counts. Upgrade both peers and consumer schemas before writing this forward-only status; older releases cannot read held records. Resume held records before any downgrade or use the matching protected rollback snapshot.
 
 A Task-linked Reach execution that is potentially mutating creates one reserved `[reach:pending-mutation]` blocker before remote dispatch or durable asynchronous submission. Raw command/shell executions are treated as potentially mutating; managed scripts use their registry-owned `mutating` metadata. Repeated mutations keep one generated blocker representing all task-linked mutations since the last reconciliation, with the latest execution purpose as bounded context. The blocker can be released only through `update_task(reconcile_mutation=...)`, which records the supplied postcondition evidence in `continuity.validation`.
 
@@ -143,7 +143,7 @@ A Task-linked Reach execution that is potentially mutating creates one reserved 
 
 A retry of the same close request returns the committed archived record without incrementing the revision again. If the final terminal YAML committed but the directory move was interrupted, retry completes the move. If the rename committed but root-directory fsync failed, retry re-establishes the required fsync boundary. Conflicting terminal outcomes fail rather than silently rewriting final state.
 
-On writable server startup Hypershell Reach runs Task repair before retention. Terminal residue in the active root is completed into the archive root; `active`, `partial` and `blocked` records are not moved. Duplicate IDs or malformed records stop repair rather than guessing.
+On writable server startup Hypershell Reach runs Task repair before retention. Terminal residue in the active root is completed into the archive root; `active`, `partial`, `blocked` and `on-hold` records are not moved. Duplicate IDs or malformed records stop repair rather than guessing.
 
 ### Task tools
 
@@ -168,7 +168,7 @@ A completed Run can be deleted automatically only when all conditions are true:
 
 `running`, `interrupted`, `unknown` and ambiguous Run records are never removed by Run cleanup.
 
-Task retention considers only records physically present in the archive root. A Task can be deleted only when it is terminal, has a valid `archived_at`, has `retained=false`, and is older than `retention.tasks.archived_days`. `active`, `partial` and `blocked` Tasks are never deleted by Task retention, even if they are old or misplaced.
+Task retention considers only records physically present in the archive root. A Task can be deleted only when it is terminal, has a valid `archived_at`, has `retained=false`, and is older than `retention.tasks.archived_days`. `active`, `partial`, `blocked` and `on-hold` Tasks are never deleted by Task retention, even if they are old or misplaced.
 
 ## Task storage migration
 

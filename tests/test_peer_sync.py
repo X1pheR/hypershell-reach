@@ -567,3 +567,24 @@ def test_initial_baseline_guards_direct_cli_sync_path(tmp_path):
     assert peer_status(oci)["handoff_blocked"] == 1
     assert TaskStore(oci.workspace.tasks, oci.workspace.trash,
                      database=oci.workspace.database).get(task.id).status == "active"
+
+
+def test_held_task_handoff_preserves_pause(tmp_path):
+    from hypershell_reach.peer_sync import fence_eligible
+    oci, home = peers(tmp_path)
+    source = TaskStore(oci.workspace.tasks, oci.workspace.trash, database=oci.workspace.database)
+    task = source.create(title="Deferred", objective="Later", next_action="Resume explicitly")
+    held = source.update(task.id, status="on-hold")
+    transfer(oci, home)
+    assert fence_eligible(oci) == [held.id]
+    handoff = prepare_batch(oci)
+    receipt = import_batch(home, json.dumps(handoff.model_dump()).encode(), authenticated_origin="oci")
+    owner_id = receipt["accepted"][0]["home_task_id"]
+    acknowledge(oci, handoff, receipt)
+    owner = TaskStore(home.workspace.tasks, home.workspace.trash, database=home.workspace.database)
+    assert owner.get(owner_id).status == "on-hold"
+    assert owner.get(owner_id).next_action == "Resume explicitly"
+    assert source.get(task.id).status == "transferred"
+    assert owner.create(title="Deferred", objective="Later").id == owner_id
+    with pytest.raises(ValueError, match="on hold"):
+        owner.require_runnable(owner_id)

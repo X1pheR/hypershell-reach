@@ -246,7 +246,7 @@ class UpdateTaskInput(BaseModel):
     objective: str | None = Field(default=None, min_length=1, max_length=4_000)
     project_ref: str | None = Field(default=None, min_length=1, max_length=256)
     clear_project_ref: bool = False
-    status: Literal["active", "partial", "blocked", "completed", "cancelled"] | None = None
+    status: Literal["active", "partial", "blocked", "on-hold", "completed", "cancelled"] | None = None
     next_action: str | None = Field(default=None, min_length=1, max_length=2_000)
     clear_next_action: bool = False
     continuity: TaskContinuity | None = None
@@ -529,7 +529,7 @@ def _prepare_task_execution(
             task_lease_id=task_lease_id,
         )
     else:
-        _task_store().require_open(task_id)
+        _task_store().require_runnable(task_id)
 
 
 async def _tracked_ssh_run(

@@ -499,6 +499,11 @@ class RunStore:
                         (f"peer/v1/fence/task/{record.task_id}",)
                     ).fetchone():
                         raise ValueError("task is fenced for peer transfer")
+                    if conn.execute(
+                        "SELECT 1 FROM tasks WHERE id=? AND status='on-hold' AND archived=0",
+                        (record.task_id,),
+                    ).fetchone():
+                        raise ValueError("task is on hold")
                     self._atomic_write(record)
             else:
                 self._atomic_write(record)

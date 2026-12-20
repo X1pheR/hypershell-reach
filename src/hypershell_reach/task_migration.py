@@ -14,7 +14,7 @@ from .tasks import TaskRecord
 
 TaskLocation = Literal["active", "archive"]
 EvidenceState = Literal["absent", "empty", "nonempty"]
-_OPEN_STATUSES = {"active", "partial", "blocked"}
+_OPEN_STATUSES = {"active", "partial", "blocked", "on-hold"}
 _TERMINAL_STATUSES = {"completed", "cancelled"}
 
 
